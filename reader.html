@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <title>仿真翻页阅读器</title>
-  <script src="https://cloudflare.com"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body, html { width: 100%; height: 100%; background: #2b2b2b; overflow: hidden; font-family: sans-serif; user-select: none; }
     #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .top-bar { position: absolute; top: 12px; display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,0.65); color: #fff; padding: 6px 16px; border-radius: 20px; font-size: 13px; z-index: 10; }
     select { background: #444; color: #fff; border: 1px solid #666; border-radius: 12px; padding: 3px 10px; font-size: 13px; outline: none; cursor: pointer; }
-    .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(0,0,0,0.55); color: #fff; font-size: 22px; cursor: pointer; z-index: 10; transition: 0.2s; }
-    .nav-btn:hover { background: rgba(0,0,0,0.85); }
-    #prev-btn { left: 15px; }
-    #next-btn { right: 15px; }
-    canvas { max-width: 95%; max-height: 90%; box-shadow: 0 8px 24px rgba(0,0,0,0.5); background: #fff; cursor: pointer; }
+    .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: none; background: rgba(0,0,0,0.55); color: #fff; font-size: 22px; cursor: pointer; z-index: 10; transition: 0.2s; }
+    .nav-btn:hover { background: rgba(0,0,0,0.85); transform: translateY(-50%) scale(1.08); }
+    #prev-btn { left: 16px; }
+    #next-btn { right: 16px; }
+    canvas { max-width: 94%; max-height: 90%; box-shadow: 0 8px 24px rgba(0,0,0,0.5); background: #fff; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -29,15 +29,15 @@
       <span id="page-info">正在加载...</span>
     </div>
 
-    <button id="prev-btn" class="nav-btn">&#10094;</button>
+    <button id="prev-btn" class="nav-btn" title="上一页">&#10094;</button>
     <canvas id="pdf-canvas"></canvas>
-    <button id="next-btn" class="nav-btn">&#10095;</button>
+    <button id="next-btn" class="nav-btn" title="下一页">&#10095;</button>
   </div>
 
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com';
 
-    let pdfDoc = null, pageNum = 1, pageRendering = false, pageNumPending = null;
+    let pdfDoc = null, pageNum = 1, pageRendering = false, pageNumPending = null, wheelLock = false;
     const canvas = document.getElementById('pdf-canvas');
     const ctx = canvas.getContext('2d');
     const info = document.getElementById('page-info');
@@ -68,6 +68,9 @@
       if (pageRendering) { pageNumPending = num; } else { renderPage(num); }
     }
 
+    function goPrev() { if (pageNum > 1) { pageNum--; queueRenderPage(pageNum); } }
+    function goNext() { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; queueRenderPage(pageNum); } }
+
     function loadBook(filename) {
       info.textContent = "正在加载书籍...";
       pageNum = 1;
@@ -79,15 +82,32 @@
       });
     }
 
-    document.getElementById('prev-btn').onclick = () => { if (pageNum > 1) { pageNum--; queueRenderPage(pageNum); } };
-    document.getElementById('next-btn').onclick = () => { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; queueRenderPage(pageNum); } };
+    // 1. 点击左右箭头翻页
+    document.getElementById('prev-btn').onclick = goPrev;
+    document.getElementById('next-btn').onclick = goNext;
+
+    // 2. 点击书页左右半边翻页
     canvas.onclick = (e) => {
       const rect = canvas.getBoundingClientRect();
-      (e.clientX - rect.left < rect.width / 2) ? document.getElementById('prev-btn').click() : document.getElementById('next-btn').click();
+      (e.clientX - rect.left < rect.width / 2) ? goPrev() : goNext();
     };
-    select.onchange = () => loadBook(select.value);
 
-    // 首次加载默认第一本书
+    // 3. 鼠标滚轮直接上下翻页（带防抖，滚一格翻一页）
+    window.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (wheelLock) return;
+      wheelLock = true;
+      if (e.deltaY > 0) { goNext(); } else if (e.deltaY < 0) { goPrev(); }
+      setTimeout(() => { wheelLock = false; }, 350);
+    }, { passive: false });
+
+    // 4. 键盘左右方向键翻页
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') goPrev();
+      if (e.key === 'ArrowRight') goNext();
+    });
+
+    select.onchange = () => loadBook(select.value);
     loadBook(select.value);
   </script>
 </body>
