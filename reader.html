@@ -2,34 +2,28 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <title>双页仿真翻页阅读器</title>
+  <title>3D仿真翻页阅读器</title>
   <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script src="https://unpkg.com/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body, html { width: 100%; height: 100%; background: #333538; overflow: hidden; font-family: sans-serif; user-select: none; }
-    #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; perspective: 2000px; }
-    
+    #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
     /* 顶部控制栏 */
-    .top-bar { position: absolute; top: 12px; display: flex; gap: 12px; align-items: center; background: rgba(0,0,0,0.65); color: #fff; padding: 6px 18px; border-radius: 20px; font-size: 13px; z-index: 20; backdrop-filter: blur(4px); }
+    .top-bar { position: absolute; top: 12px; display: flex; gap: 12px; align-items: center; background: rgba(0,0,0,0.65); color: #fff; padding: 6px 18px; border-radius: 20px; font-size: 13px; z-index: 30; backdrop-filter: blur(4px); }
     select { background: #444; color: #fff; border: 1px solid #666; border-radius: 12px; padding: 3px 10px; font-size: 13px; outline: none; cursor: pointer; }
-    
-    /* 左右翻页圆形箭头 */
-    .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: none; background: rgba(0,0,0,0.45); color: #fff; font-size: 22px; cursor: pointer; z-index: 20; transition: 0.2s; }
+
+    /* 左右圆形翻页箭头 */
+    .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: none; background: rgba(0,0,0,0.45); color: #fff; font-size: 22px; cursor: pointer; z-index: 30; transition: 0.2s; }
     .nav-btn:hover { background: rgba(0,0,0,0.85); transform: translateY(-50%) scale(1.08); }
     #prev-btn { left: 16px; }
     #next-btn { right: 16px; }
 
-    /* 双页书本容器与书脊阴影 */
-    #book-spread { display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 35px rgba(0,0,0,0.6); transition: transform 0.35s ease, opacity 0.25s ease; transform-style: preserve-3d; }
-    .page-slot { position: relative; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    /* 书脊中缝立体阴影 */
-    .page-left::after { content: ""; position: absolute; top: 0; right: 0; width: 28px; height: 100%; background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,0.16)); pointer-events: none; }
-    .page-right::before { content: ""; position: absolute; top: 0; left: 0; width: 28px; height: 100%; background: linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,0.12)); pointer-events: none; }
-    canvas { display: block; cursor: pointer; }
-
-    /* 翻页过渡动画类 */
-    .flip-next { transform: rotateY(-12deg) scale(0.98); opacity: 0.7; }
-    .flip-prev { transform: rotateY(12deg) scale(0.98); opacity: 0.7; }
+    /* 3D 书本容器 */
+    #book-wrapper { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-top: 30px; }
+    .stf-page { background: #fff; overflow: hidden; box-shadow: 0 0 15px rgba(0,0,0,0.2); }
+    .stf-page canvas { width: 100%; height: 100%; display: block; }
   </style>
 </head>
 <body>
@@ -41,140 +35,123 @@
         <option value="〔注译版〕礼记大学（礼记）拼音打印服务547039_463e65260k384d3w4t5k.pdf">注译版 - 礼记·大学</option>
         <option value="〔注音版〕礼记大学（礼记）拼音打印服务547039_4p2b1p2b0d9h4r8d7l5i.pdf">注音版 - 礼记·大学</option>
       </select>
-      <span id="page-info">正在加载...</span>
+      <span id="page-info">正在加载书籍...</span>
     </div>
 
     <button id="prev-btn" class="nav-btn" title="上一页">&#10094;</button>
-    
-    <div id="book-spread">
-      <div id="left-slot" class="page-slot page-left"><canvas id="canvas-left"></canvas></div>
-      <div id="right-slot" class="page-slot page-right"><canvas id="canvas-right"></canvas></div>
+    <div id="book-wrapper">
+      <div id="flipbook"></div>
     </div>
-
     <button id="next-btn" class="nav-btn" title="下一页">&#10095;</button>
   </div>
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
-    let pdfDoc = null, currentSpread = 1, isRendering = false, wheelLock = false;
-    const leftSlot = document.getElementById('left-slot');
-    const rightSlot = document.getElementById('right-slot');
-    const canvasLeft = document.getElementById('canvas-left');
-    const canvasRight = document.getElementById('canvas-right');
-    const spreadBox = document.getElementById('book-spread');
+    let pageFlip = null;
+    let wheelLock = false;
     const info = document.getElementById('page-info');
     const select = document.getElementById('book-select');
+    const wrapper = document.getElementById('book-wrapper');
 
-    // 渲染单张画布
-    async function drawPageToCanvas(pageNum, canvas) {
-      if (!pdfDoc || pageNum < 1 || pageNum > pdfDoc.numPages) return false;
-      const page = await pdfDoc.getPage(pageNum);
-      const container = document.getElementById('reader');
-      const unscaled = page.getViewport({ scale: 1 });
-      // 双页模式下单页最大宽度占容器 45%，高度占 86%
-      const maxW = container.clientWidth * 0.45;
-      const maxH = container.clientHeight * 0.86;
-      const scale = Math.min(maxW / unscaled.width, maxH / unscaled.height);
-      const dpr = window.devicePixelRatio || 1;
-      const viewport = page.getViewport({ scale: scale * dpr });
-
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      canvas.style.width = (viewport.width / dpr) + 'px';
-      canvas.style.height = (viewport.height / dpr) + 'px';
-
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
-      return true;
-    }
-
-    // 渲染当前双页视图（第1页封面单独居中；2-3, 4-5...双页并排）
-    async function renderSpread(targetPage, animClass) {
-      if (isRendering || !pdfDoc) return;
-      isRendering = true;
-
-      if (animClass) {
-        spreadBox.classList.add(animClass);
-        await new Promise(r => setTimeout(r, 160));
+    async function loadBook(filename) {
+      info.textContent = "正在准备3D书页...";
+      if (pageFlip) {
+        pageFlip.destroy();
+        pageFlip = null;
       }
+      wrapper.innerHTML = '<div id="flipbook"></div>';
+      const bookEl = document.getElementById('flipbook');
 
-      if (targetPage <= 1) {
-        // 封面单页居中显示
-        currentSpread = 1;
-        leftSlot.style.display = 'none';
-        rightSlot.style.display = 'flex';
-        rightSlot.classList.remove('page-right');
-        await drawPageToCanvas(1, canvasRight);
-        info.textContent = `1 / ${pdfDoc.numPages} (封面)`;
-      } else {
-        // 规范化为偶数页在左，奇数页在右（如 2-3, 4-5）
-        const leftPage = (targetPage % 2 === 0) ? targetPage : targetPage - 1;
-        const rightPage = leftPage + 1;
-        currentSpread = leftPage;
+      try {
+        const pdfDoc = await pdfjsLib.getDocument(encodeURI(filename)).promise;
+        const totalPages = pdfDoc.numPages;
 
-        leftSlot.style.display = 'flex';
-        await drawPageToCanvas(leftPage, canvasLeft);
+        // 获取第一页比例以计算最佳双页尺寸
+        const firstPage = await pdfDoc.getPage(1);
+        const unscaled = firstPage.getViewport({ scale: 1 });
+        const ratio = unscaled.width / unscaled.height;
 
-        if (rightPage <= pdfDoc.numPages) {
-          rightSlot.style.display = 'flex';
-          rightSlot.classList.add('page-right');
-          await drawPageToCanvas(rightPage, canvasRight);
-          info.textContent = `${leftPage}-${rightPage} / ${pdfDoc.numPages}`;
-        } else {
-          // 封底单页（若总页数为偶数）
-          rightSlot.style.display = 'none';
-          info.textContent = `${leftPage} / ${pdfDoc.numPages} (封底)`;
+        const maxH = Math.floor(wrapper.clientHeight * 0.88);
+        const maxW = Math.floor((wrapper.clientWidth * 0.88) / 2);
+        let pageH = maxH;
+        let pageW = Math.floor(pageH * ratio);
+        if (pageW > maxW) {
+          pageW = maxW;
+          pageH = Math.floor(pageW / ratio);
         }
+
+        // 预先创建所有书页 DOM
+        const canvases = [];
+        for (let i = 1; i <= totalPages; i++) {
+          const pageDiv = document.createElement('div');
+          pageDiv.className = 'stf-page';
+          if (i === 1 || i === totalPages) pageDiv.setAttribute('data-density', 'hard'); // 封面封底硬壳效果
+          const canvas = document.createElement('canvas');
+          pageDiv.appendChild(canvas);
+          bookEl.appendChild(pageDiv);
+          canvases.push(canvas);
+        }
+
+        // 初始化 StPageFlip 3D 翻页引擎
+        pageFlip = new St.PageFlip(bookEl, {
+          width: pageW,
+          height: pageH,
+          size: 'fixed',
+          showCover: true,
+          maxShadowOpacity: 0.5,
+          flippingTime: 700, // 翻页动画时长(毫秒)
+          usePortrait: false
+        });
+
+        pageFlip.loadFromHTML(document.querySelectorAll('.stf-page'));
+
+        pageFlip.on('flip', (e) => {
+          const cur = e.data + 1;
+          if (cur === 1) {
+            info.textContent = `1 / ${totalPages} (封面)`;
+          } else if (cur >= totalPages && totalPages % 2 === 0) {
+            info.textContent = `${cur} / ${totalPages} (封底)`;
+          } else {
+            const rightP = Math.min(cur + 1, totalPages);
+            info.textContent = `${cur}-${rightP} / ${totalPages}`;
+          }
+        });
+
+        info.textContent = `1 / ${totalPages} (封面)`;
+
+        // 逐页高清渲染 PDF 内容到画布
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        for (let i = 1; i <= totalPages; i++) {
+          const page = await pdfDoc.getPage(i);
+          const scale = (pageW * dpr) / unscaled.width;
+          const viewport = page.getViewport({ scale: scale });
+          const canvas = canvases[i - 1];
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+        }
+      } catch (err) {
+        info.textContent = "加载失败，请核对文件名或网络";
       }
-
-      if (animClass) {
-        spreadBox.classList.remove(animClass);
-      }
-      isRendering = false;
     }
 
-    function goPrev() {
-      if (!pdfDoc || currentSpread <= 1) return;
-      const prevTarget = (currentSpread === 2) ? 1 : currentSpread - 2;
-      renderSpread(prevTarget, 'flip-prev');
-    }
-
-    function goNext() {
-      if (!pdfDoc) return;
-      const nextTarget = (currentSpread === 1) ? 2 : currentSpread + 2;
-      if (nextTarget > pdfDoc.numPages) return;
-      renderSpread(nextTarget, 'flip-next');
-    }
-
-    function loadBook(filename) {
-      info.textContent = "正在加载书籍...";
-      pdfjsLib.getDocument(encodeURI(filename)).promise.then(function(doc) {
-        pdfDoc = doc;
-        renderSpread(1, null);
-      }).catch(function() {
-        info.textContent = "加载失败，请核对文件名";
-      });
-    }
-
-    document.getElementById('prev-btn').onclick = goPrev;
-    document.getElementById('next-btn').onclick = goNext;
-    canvasLeft.onclick = goPrev;   // 点击左页向前翻
-    canvasRight.onclick = goNext;  // 点击右页向后翻
+    document.getElementById('prev-btn').onclick = () => { if (pageFlip) pageFlip.flipPrev(); };
+    document.getElementById('next-btn').onclick = () => { if (pageFlip) pageFlip.flipNext(); };
 
     window.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (wheelLock) return;
+      if (wheelLock || !pageFlip) return;
       wheelLock = true;
-      if (e.deltaY > 0) goNext(); else if (e.deltaY < 0) goPrev();
-      setTimeout(() => { wheelLock = false; }, 380);
+      if (e.deltaY > 0) pageFlip.flipNext(); else if (e.deltaY < 0) pageFlip.flipPrev();
+      setTimeout(() => { wheelLock = false; }, 550);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') goPrev();
-      if (e.key === 'ArrowRight') goNext();
+      if (!pageFlip) return;
+      if (e.key === 'ArrowLeft') pageFlip.flipPrev();
+      if (e.key === 'ArrowRight') pageFlip.flipNext();
     });
-
-    window.addEventListener('resize', () => { if (pdfDoc) renderSpread(currentSpread, null); });
 
     select.onchange = () => loadBook(select.value);
     loadBook(select.value);
