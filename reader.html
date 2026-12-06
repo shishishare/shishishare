@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>双页仿真翻页阅读器</title>
-  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body, html { width: 100%; height: 100%; background: #333538; overflow: hidden; font-family: sans-serif; user-select: none; }
@@ -55,7 +55,7 @@
   </div>
 
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
     let pdfDoc = null, currentSpread = 1, isRendering = false, wheelLock = false;
     const leftSlot = document.getElementById('left-slot');
