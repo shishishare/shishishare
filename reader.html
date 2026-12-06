@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>仿真翻页阅读器</title>
-  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body, html { width: 100%; height: 100%; background: #2b2b2b; overflow: hidden; font-family: sans-serif; user-select: none; }
@@ -35,7 +35,7 @@
   </div>
 
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 
     let pdfDoc = null, pageNum = 1, pageRendering = false, pageNumPending = null, wheelLock = false;
     const canvas = document.getElementById('pdf-canvas');
