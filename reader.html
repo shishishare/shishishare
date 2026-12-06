@@ -48,8 +48,8 @@
     <div class="top-bar">
       <select id="book-select" title="切换书籍">
         <option value="〔大字版〕礼记大学（礼记）拼音打印服务547039_7m4a4x1i0e3i3q6j7s2q_big.pdf">大字版 - 礼记·大学</option>
-        <option value="〔句译版〕礼记大学（礼记）拼音打印服务547039_634n39590v7934502j0s.pdf">句译版 - 礼记·大学</option>
-        <option value="〔注译版〕礼记大学（礼记）拼音打印服务547039_463e65260k384d3w4t5k.pdf">注译版 - 礼记·大学</option>
+        <option value="〔句译版〕礼记大学（礼记）拼音打印服务547039_6z3d8d1s7b8n7p5x6a3d_ju_y.pdf">句译版 - 礼记·大学</option>
+        <option value="〔注译〕礼记大学（礼记）拼音打印服务547039_7c6r8c3x7j3p1v1k1p2w.pdf">注译版 - 礼记·大学</option>
         <option value="〔注音版〕礼记大学（礼记）拼音打印服务547039_4p2b1p2b0d9h4r8d7l5i.pdf">注音版 - 礼记·大学</option>
       </select>
       <span id="page-info">加载中...</span>
@@ -201,3 +201,129 @@
 
         // 渲染高清画布（支持放大后依然清晰）
         const dpr = Math.min(window.devicePixelRatio || 1, 2) * 1.5;
+        for (let i = 1; i <= totalPages; i++) {
+          const page = await pdfDoc.getPage(i);
+          const scale = (pageW * dpr) / unscaled.width;
+          const viewport = page.getViewport({ scale: scale });
+          const canvas = canvases[i - 1];
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+        }
+      } catch (err) {
+        info.textContent = "加载失败";
+      }
+    }
+
+    // 1. 翻页控制
+    document.getElementById('prev-btn').onclick = () => { if (pageFlip) pageFlip.flipPrev(); };
+    document.getElementById('next-btn').onclick = () => { if (pageFlip) pageFlip.flipNext(); };
+
+    // 2. 自动翻页（每30秒一页，至末页自动停止）
+    function stopAutoPlay() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      autoBtn.textContent = '▶';
+      autoBtn.classList.remove('active');
+    }
+    autoBtn.onclick = () => {
+      if (autoTimer) {
+        stopAutoPlay();
+      } else {
+        autoBtn.textContent = '❚❚';
+        autoBtn.classList.add('active');
+        autoTimer = setInterval(() => {
+          if (!pageFlip || currentPage >= totalPages) {
+            stopAutoPlay();
+          } else {
+            pageFlip.flipNext();
+          }
+        }, 30000);
+      }
+    };
+
+    // 3. 放大镜（点击一键放大1倍即2.0x，再点还原）
+    zoomBtn.onclick = () => {
+      if (scaleLevel === 1) {
+        scaleLevel = 2.0;
+      } else {
+        resetZoom();
+      }
+      applyZoomTransform();
+    };
+
+    // 鼠标拖拽平移（放大状态下生效）
+    zoomContainer.addEventListener('mousedown', (e) => {
+      if (scaleLevel <= 1) return;
+      e.stopPropagation();
+      isDragging = true;
+      zoomContainer.classList.add('dragging');
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      panX = e.clientX - startX;
+      panY = e.clientY - startY;
+      applyZoomTransform();
+    });
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+      zoomContainer.classList.remove('dragging');
+    });
+
+    // 鼠标滚轮：默认状态翻页；放大状态下缩放比例
+    window.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (scaleLevel > 1) {
+        const delta = e.deltaY < 0 ? 0.2 : -0.2;
+        scaleLevel = Math.min(Math.max(1, scaleLevel + delta), 3.5);
+        if (scaleLevel === 1) { panX = 0; panY = 0; }
+        applyZoomTransform();
+      } else {
+        if (wheelLock || !pageFlip) return;
+        wheelLock = true;
+        if (e.deltaY > 0) pageFlip.flipNext(); else if (e.deltaY < 0) pageFlip.flipPrev();
+        setTimeout(() => { wheelLock = false; }, 550);
+      }
+    }, { passive: false });
+
+    // 4. 背景音乐开关与本地上传
+    musicBtn.onclick = () => {
+      if (bgmAudio.paused) {
+        bgmAudio.play().then(() => musicBtn.classList.add('active')).catch(() => alert("请先点旁边文件夹图标选择本地音乐，或在 GitHub 仓库上传 bgm.mp3"));
+      } else {
+        bgmAudio.pause();
+        musicBtn.classList.remove('active');
+      }
+    };
+    document.getElementById('upload-music-btn').onclick = () => document.getElementById('music-file-input').click();
+    document.getElementById('music-file-input').onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        bgmAudio.src = URL.createObjectURL(file);
+        bgmAudio.play();
+        musicBtn.classList.add('active');
+      }
+    };
+
+    // 5. 全屏切换
+    document.getElementById('full-btn').onclick = () => {
+      const el = document.documentElement;
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) el.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (!pageFlip) return;
+      if (e.key === 'ArrowLeft') pageFlip.flipPrev();
+      if (e.key === 'ArrowRight') pageFlip.flipNext();
+    });
+
+    select.onchange = () => loadBook(select.value);
+    loadBook(select.value);
+  </script>
+</body>
+</html>
