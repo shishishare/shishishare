@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>仿真翻页阅读器</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body, html { width: 100%; height: 100%; background: #2b2b2b; overflow: hidden; font-family: sans-serif; user-select: none; }
+    #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .top-bar { position: absolute; top: 12px; display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,0.65); color: #fff; padding: 6px 16px; border-radius: 20px; font-size: 13px; z-index: 10; }
+    select { background: #444; color: #fff; border: 1px solid #666; border-radius: 12px; padding: 3px 10px; font-size: 13px; outline: none; cursor: pointer; }
+    .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(0,0,0,0.55); color: #fff; font-size: 22px; cursor: pointer; z-index: 10; transition: 0.2s; }
+    .nav-btn:hover { background: rgba(0,0,0,0.85); }
+    #prev-btn { left: 15px; }
+    #next-btn { right: 15px; }
+    canvas { max-width: 95%; max-height: 90%; box-shadow: 0 8px 24px rgba(0,0,0,0.5); background: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="reader">
+    <div class="top-bar">
+      <select id="book-select">
+        <option value="〔大字版〕礼记大学（礼记）拼音打印服务547039_7m4a4x1i0e3i3q6j7s2q_big.pdf">大字版 - 礼记·大学</option>
+        <option value="〔句译版〕礼记大学（礼记）拼音打印服务547039_634n39590v7934502j0s.pdf">句译版 - 礼记·大学</option>
+        <option value="〔注译版〕礼记大学（礼记）拼音打印服务547039_463e65260k384d3w4t5k.pdf">注译版 - 礼记·大学</option>
+        <option value="〔注音版〕礼记大学（礼记）拼音打印服务547039_4p2b1p2b0d9h4r8d7l5i.pdf">注音版 - 礼记·大学</option>
+      </select>
+      <span id="page-info">正在加载...</span>
+    </div>
+
+    <button id="prev-btn" class="nav-btn">&#10094;</button>
+    <canvas id="pdf-canvas"></canvas>
+    <button id="next-btn" class="nav-btn">&#10095;</button>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
+
+    let pdfDoc = null, pageNum = 1, pageRendering = false, pageNumPending = null;
+    const canvas = document.getElementById('pdf-canvas');
+    const ctx = canvas.getContext('2d');
+    const info = document.getElementById('page-info');
+    const select = document.getElementById('book-select');
+
+    function renderPage(num) {
+      pageRendering = true;
+      pdfDoc.getPage(num).then(function(page) {
+        const container = document.getElementById('reader');
+        const unscaled = page.getViewport({ scale: 1 });
+        const scale = Math.min((container.clientWidth * 0.9) / unscaled.width, (container.clientHeight * 0.88) / unscaled.height) * 1.5;
+        const viewport = page.getViewport({ scale: scale });
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function() {
+          pageRendering = false;
+          info.textContent = `第 ${num} / ${pdfDoc.numPages} 页`;
+          if (pageNumPending !== null) {
+            renderPage(pageNumPending);
+            pageNumPending = null;
+          }
+        });
+      });
+    }
+
+    function queueRenderPage(num) {
+      if (pageRendering) { pageNumPending = num; } else { renderPage(num); }
+    }
+
+    function loadBook(filename) {
+      info.textContent = "正在加载书籍...";
+      pageNum = 1;
+      pdfjsLib.getDocument(encodeURI(filename)).promise.then(function(doc) {
+        pdfDoc = doc;
+        renderPage(pageNum);
+      }).catch(function(err) {
+        info.textContent = "加载失败，请核对文件名";
+      });
+    }
+
+    document.getElementById('prev-btn').onclick = () => { if (pageNum > 1) { pageNum--; queueRenderPage(pageNum); } };
+    document.getElementById('next-btn').onclick = () => { if (pdfDoc && pageNum < pdfDoc.numPages) { pageNum++; queueRenderPage(pageNum); } };
+    canvas.onclick = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      (e.clientX - rect.left < rect.width / 2) ? document.getElementById('prev-btn').click() : document.getElementById('next-btn').click();
+    };
+    select.onchange = () => loadBook(select.value);
+
+    // 首次加载默认第一本书
+    loadBook(select.value);
+  </script>
+</body>
+</html>
