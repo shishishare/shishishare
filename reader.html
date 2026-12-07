@@ -8,7 +8,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body, html { width: 100%; height: 100%; background: #2c2e33; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
-    #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #reader { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #2c2e33 url('bg.png') center center / cover no-repeat; transition: background-image 0.3s ease; }
 
     /* 顶部集成工具栏（云展风格） */
     .top-bar { position: absolute; top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: rgba(20, 22, 26, 0.78); color: #fff; padding: 5px 14px; border-radius: 24px; font-size: 13px; z-index: 40; backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
@@ -30,7 +30,7 @@
     #zoom-container.dragging { transition: none; cursor: grabbing !important; }
 
     /* 书本与动态厚度外壳 */
-    #book-stage { position: relative; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 36px rgba(0,0,0,0.65); background: #fff; }
+    #book-stage { position: relative; display: flex; align-items: center; justify-content: center; box-shadow: 0 14px 36px rgba(0,0,0,0.65); background: transparent; transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1); }
     .book-thickness { height: 100%; background: repeating-linear-gradient(to right, #f8fafc 0px, #cbd5e1 1px, #f1f5f9 2px); transition: width 0.3s ease; flex-shrink: 0; }
     #thick-left { border-right: 1px solid #94a3b8; border-radius: 3px 0 0 3px; }
     #thick-right { border-left: 1px solid #94a3b8; border-radius: 0 3px 3px 0; }
@@ -63,6 +63,8 @@
       <button id="upload-music-btn" class="tool-btn" title="本地上传音乐文件">📂</button>
       <input type="file" id="music-file-input" accept="audio/*" style="display:none;">
       <!-- 全屏按钮 -->
+      <button id="upload-bg-btn" class="tool-btn" title="本地上传背景底图">🖼️</button>
+      <input type="file" id="bg-file-input" accept="image/*" style="display:none;">
       <button id="full-btn" class="tool-btn" title="全屏 / 退出全屏">⛶</button>
     </div>
 
@@ -109,27 +111,36 @@
     // 更新书籍左右厚度与中缝折痕
     function updateBookVisuals(cur) {
       currentPage = cur;
-      const maxThick = Math.min(Math.max(totalPages * 0.6, 8), 18); // 根据总页数动态计算厚度上限
+      const maxThick = Math.min(Math.max(totalPages * 0.6, 8), 18);
       const progress = totalPages > 1 ? (cur - 1) / (totalPages - 1) : 0;
+      const bookEl = document.getElementById('flipbook');
+      const halfW = bookEl ? bookEl.offsetWidth / 4 : 0;
 
       if (cur === 1) {
+        // 第1页封面：单页居中，右侧显示完整书厚
         thickLeft.style.width = '0px';
         thickRight.style.width = maxThick + 'px';
         spineCrease.style.display = 'none';
+        bookStage.style.transform = `translateX(-${halfW}px)`;
         info.textContent = `1 / ${totalPages} (封面)`;
       } else if (cur >= totalPages && totalPages % 2 === 0) {
+        // 最后一页封底（偶数总页数）：由双页平滑收缩居中成单页，左侧显示完整书厚
         thickLeft.style.width = maxThick + 'px';
         thickRight.style.width = '0px';
         spineCrease.style.display = 'none';
+        bookStage.style.transform = `translateX(${halfW}px)`;
         info.textContent = `${cur} / ${totalPages} (封底)`;
       } else {
+        // 中间双页摊开状态：归零正居中，显示中缝折痕与动态厚度
         thickLeft.style.width = Math.max(2, Math.round(maxThick * progress)) + 'px';
         thickRight.style.width = Math.max(2, Math.round(maxThick * (1 - progress))) + 'px';
         spineCrease.style.display = 'block';
+        bookStage.style.transform = `translateX(0px)`;
         const rightP = Math.min(cur + 1, totalPages);
         info.textContent = `${cur}-${rightP} / ${totalPages}`;
       }
     }
+
 
     // 应用缩放和平移变换
     function applyZoomTransform() {
@@ -321,7 +332,28 @@
       if (e.key === 'ArrowLeft') pageFlip.flipPrev();
       if (e.key === 'ArrowRight') pageFlip.flipNext();
     });
+    // 1. 本地上传底图并覆盖原 bg.png
+    document.getElementById('upload-bg-btn').onclick = () => document.getElementById('bg-file-input').click();
+    document.getElementById('bg-file-input').onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        document.getElementById('reader').style.backgroundImage = `url('${URL.createObjectURL(file)}')`;
+      }
+    };
 
+    // 2. 全屏或窗口变化时，自动按新屏幕尺寸重新放大书本并停留在当前页
+    let resizeTimer = null;
+    function autoFitBook() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(async () => {
+        const keepPage = currentPage;
+        await loadBook(select.value);
+        if (keepPage > 1 && pageFlip) pageFlip.turnToPage(keepPage - 1);
+      }, 250);
+    }
+    window.addEventListener('resize', autoFitBook);
+    document.addEventListener('fullscreenchange', autoFitBook);
+    
     select.onchange = () => loadBook(select.value);
     loadBook(select.value);
   </script>
