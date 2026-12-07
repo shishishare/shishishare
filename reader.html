@@ -100,6 +100,7 @@
     const viewportArea = document.getElementById('viewport-area');
     const zoomContainer = document.getElementById('zoom-container');
     const bookStage = document.getElementById('book-stage');
+    const bookStage = document.getElementById('book-stage');
     const thickLeft = document.getElementById('thick-left');
     const thickRight = document.getElementById('thick-right');
     const spineCrease = document.getElementById('spine-crease');
@@ -341,14 +342,14 @@
       }
     };
 
-    // 2. 全屏或窗口变化时，自动按新屏幕尺寸重新放大书本并停留在当前页
+    // 全屏或窗口变化时，直接用已加载的 PDF 按全屏尺寸重绘并停留在当前页
     let resizeTimer = null;
     function autoFitBook() {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(async () => {
+        if (!currentPdfDoc) return;
         const keepPage = currentPage;
-        await loadBook(select.value);
-        if (keepPage > 1 && pageFlip) pageFlip.turnToPage(keepPage - 1);
+        await buildFlipBook(keepPage);
       }, 250);
     }
     window.addEventListener('resize', autoFitBook);
