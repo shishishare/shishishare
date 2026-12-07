@@ -219,7 +219,6 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!bookStage || !viewportArea) return;
-        // 恢复基准尺寸测量书本原始宽高
         bookStage.style.zoom = 1;
         const baseW = bookStage.offsetWidth;
         const baseH = bookStage.offsetHeight;
@@ -227,10 +226,10 @@
           const targetH = viewportArea.clientHeight * 0.90;
           const targetW = viewportArea.clientWidth - 110;
           const fitScale = Math.min(targetH / baseH, targetW / baseW);
-          // 利用 zoom 属性按新窗口比例完美无损放大/缩小，彻底杜绝细竖线
           bookStage.style.zoom = fitScale;
+          updateBookVisuals(currentPage);
         }
-      }, 200);
+      }, 30);
     }
     window.addEventListener('message', (e) => { if (e.data && e.data.type === 'FORCE_RESIZE') onResize(); });  
     document.addEventListener('fullscreenchange', onResize);
