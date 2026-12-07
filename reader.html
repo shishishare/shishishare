@@ -119,6 +119,7 @@
     async function renderBook(targetPage) {
       if (!pdfDoc) return;
       scaleLevel = 1; panX = 0; panY = 0; applyZoom();
+      bookStage.style.zoom = 1;
       if (pageFlip) { pageFlip.destroy(); pageFlip = null; }
       const oldBook = document.getElementById('flipbook');
       const newBook = document.createElement('div');
@@ -214,8 +215,23 @@
       catch (err) { window.open(window.location.href, '_blank'); }
     };
 
-    function onResize() { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (pdfDoc) renderBook(currentPage); }, 250); }
-    window.addEventListener('resize', onResize);
+    function onResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!bookStage || !viewportArea) return;
+        // 恢复基准尺寸测量书本原始宽高
+        bookStage.style.zoom = 1;
+        const baseW = bookStage.offsetWidth;
+        const baseH = bookStage.offsetHeight;
+        if (baseW > 50 && baseH > 50) {
+          const targetH = viewportArea.clientHeight * 0.90;
+          const targetW = viewportArea.clientWidth - 110;
+          const fitScale = Math.min(targetH / baseH, targetW / baseW);
+          // 利用 zoom 属性按新窗口比例完美无损放大/缩小，彻底杜绝细竖线
+          bookStage.style.zoom = fitScale;
+        }
+      }, 200);
+    }
     window.addEventListener('message', (e) => { if (e.data && e.data.type === 'FORCE_RESIZE') onResize(); });  
     document.addEventListener('fullscreenchange', onResize);
     window.addEventListener('keydown', (e) => { if (pageFlip) { if (e.key === 'ArrowLeft') pageFlip.flipPrev(); if (e.key === 'ArrowRight') pageFlip.flipNext(); } });
