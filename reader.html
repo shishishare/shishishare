@@ -48,6 +48,7 @@
       <input type="file" id="music-file-input" accept="audio/*" style="display:none;">
       <button id="upload-bg-btn" class="tool-btn" title="上传底图">🖼️</button>
       <input type="file" id="bg-file-input" accept="image/*" style="display:none;">
+      <button id="web-full-btn" class="tool-btn" title="网页内最大化 / 还原">🗖</button>
       <button id="full-btn" class="tool-btn" title="全屏切换">⛶</button>
     </div>
     <button id="prev-btn" class="nav-btn">&#10094;</button>
@@ -204,7 +205,11 @@
     document.getElementById('music-file-input').onchange = (e) => { const f = e.target.files.item(0); if (f) { bgmAudio.src = URL.createObjectURL(f); bgmAudio.play(); musicBtn.classList.add('active'); } };
     document.getElementById('upload-bg-btn').onclick = () => document.getElementById('bg-file-input').click();
     document.getElementById('bg-file-input').onchange = (e) => { const f = e.target.files.item(0); if (f) readerEl.style.backgroundImage = `url('${URL.createObjectURL(f)}')`; };
-    document.getElementById('full-btn').onclick = async () => {
+    document.getElementById('web-full-btn').onclick = function() {
+      this.classList.toggle('active');
+      window.parent.postMessage({ type: 'TOGGLE_WEB_FULL' }, '*');
+    };
+      document.getElementById('full-btn').onclick = async () => {
       try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); }
       catch (err) { window.open(window.location.href, '_blank'); }
     };
