@@ -33,10 +33,10 @@
   <div id="reader">
     <div class="top-bar">
       <select id="book-select" title="切换书籍">
-        <option value="〔大字版〕礼记大学（礼记）拼音打印服务547039_7m4a4x1i0e3i3q6j7s2q_big.pdf">大字版 - 礼记·大学</option>
-        <option value="〔句译版〕礼记大学（礼记）拼音打印服务547039_6z3d8d1s7b8n7p5x6a3d_ju_y.pdf">句译版 - 礼记·大学</option>
-        <option value="〔注译〕礼记大学（礼记）拼音打印服务547039_7c6r8c3x7j3p1v1k1p2w.pdf">注译版 - 礼记·大学</option>
-        <option value="〔注音版〕礼记大学（礼记）拼音打印服务547039_4p2b1p2b0d9h4r8d7l5i.pdf">注音版 - 礼记·大学</option>
+        <option value="book1-礼记大学-大字版.pdf">大字版 - 礼记·大学</option>
+        <option value="book2-礼记大学-注音版.pdf">句译版 - 礼记·大学</option>
+        <option value="book3-礼记大学-注译版.pdf">注译版 - 礼记·大学</option>
+        <option value="book4-礼记大学-句译版.pdf">注音版 - 礼记·大学</option>
       </select>
 
       <span id="page-info">初始化引擎...</span>
@@ -216,6 +216,7 @@
 
     function onResize() { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (pdfDoc) renderBook(currentPage); }, 250); }
     window.addEventListener('resize', onResize);
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'FORCE_RESIZE') onResize(); });  
     document.addEventListener('fullscreenchange', onResize);
     window.addEventListener('keydown', (e) => { if (pageFlip) { if (e.key === 'ArrowLeft') pageFlip.flipPrev(); if (e.key === 'ArrowRight') pageFlip.flipNext(); } });
     select.onchange = () => loadBook(select.value);
