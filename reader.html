@@ -91,21 +91,19 @@
       currentPage = cur;
       const maxThick = Math.min(Math.max(totalPages * 0.6, 8), 18);
       const progress = totalPages > 1 ? (cur - 1) / (totalPages - 1) : 0;
-      const bookEl = document.getElementById('flipbook');
-      const halfW = bookEl ? bookEl.offsetWidth / 4 : 0;
 
       if (cur === 1) {
         thickLeft.style.width = '0px'; thickRight.style.width = maxThick + 'px';
-        spineCrease.style.display = 'none'; bookStage.style.transform = `translateX(-${halfW}px)`;
+        spineCrease.style.display = 'none';
         info.textContent = `1 / ${totalPages} (封面)`;
       } else if (cur >= totalPages && totalPages % 2 === 0) {
         thickLeft.style.width = maxThick + 'px'; thickRight.style.width = '0px';
-        spineCrease.style.display = 'none'; bookStage.style.transform = `translateX(${halfW}px)`;
+        spineCrease.style.display = 'none';
         info.textContent = `${cur} / ${totalPages} (封底)`;
       } else {
         thickLeft.style.width = Math.max(2, Math.round(maxThick * progress)) + 'px';
         thickRight.style.width = Math.max(2, Math.round(maxThick * (1 - progress))) + 'px';
-        spineCrease.style.display = 'block'; bookStage.style.transform = `translateX(0px)`;
+        spineCrease.style.display = 'block';
         info.textContent = `${cur}-${Math.min(cur + 1, totalPages)} / ${totalPages}`;
       }
     }
@@ -120,11 +118,14 @@
       if (!pdfDoc) return;
       scaleLevel = 1; panX = 0; panY = 0; applyZoom();
       bookStage.style.zoom = 1;
-      if (pageFlip) { pageFlip.destroy(); pageFlip = null; }
+      bookStage.style.transform = 'translateX(0px)';
+
+      // 安全重置书本容器，不调用破坏DOM的 pageFlip.destroy()
+      pageFlip = null;
       const oldBook = document.getElementById('flipbook');
       const newBook = document.createElement('div');
       newBook.id = 'flipbook';
-      oldBook.replaceWith(newBook);
+      if (oldBook) oldBook.replaceWith(newBook);
 
       const firstPage = await pdfDoc.getPage(1);
       const unscaled = firstPage.getViewport({ scale: 1 });
@@ -152,7 +153,7 @@
         width: pageW, height: pageH, size: 'fixed', showCover: true,
         startPage: Math.max(0, targetPage - 1), maxShadowOpacity: 0.5, flippingTime: 650, usePortrait: false
       });
-      pageFlip.loadFromHTML(document.querySelectorAll('.stf-page'));
+      pageFlip.loadFromHTML(newBook.querySelectorAll('.stf-page'));
       pageFlip.on('flip', (e) => updateBookVisuals(e.data + 1));
       updateBookVisuals(targetPage);
 
@@ -160,7 +161,7 @@
       for (let i = 1; i <= totalPages; i++) {
         const page = await pdfDoc.getPage(i);
         const viewport = page.getViewport({ scale: (pageW * dpr) / unscaled.width });
-        const cvs = canvases.at(i - 1);
+        const cvs = canvases[i - 1];
         cvs.width = viewport.width; cvs.height = viewport.height;
         await page.render({ canvasContext: cvs.getContext('2d'), viewport: viewport }).promise;
       }
@@ -170,10 +171,19 @@
       if (autoTimer) { clearInterval(autoTimer); autoTimer = null; autoBtn.textContent = '▶'; autoBtn.classList.remove('active'); }
       info.textContent = "加载中...";
       try {
-        pdfDoc = await pdfjsLib.getDocument(encodeURI(filename)).promise;
+        // 加上 cMapUrl 容错，完美支持古籍注音、生僻字 PDF
+        const task = pdfjsLib.getDocument({
+          url: filename,
+          cMapUrl: CDN + 'pdfjs-dist@3.11.174/cmaps/',
+          cMapPacked: true
+        });
+        pdfDoc = await task.promise;
         totalPages = pdfDoc.numPages;
         await renderBook(1);
-      } catch (err) { info.textContent = "加载失败"; }
+      } catch (err) {
+        console.error(err);
+        info.textContent = "失败: " + (err.message || "加载异常");
+      }
     }
 
     document.getElementById('prev-btn').onclick = () => { if (pageFlip) pageFlip.flipPrev(); };
